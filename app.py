@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from io import BytesIO
+from pathlib import Path
 
 st.set_page_config(
     page_title="Inside the Image | School Tech Fair",
@@ -61,12 +62,6 @@ COLORMAPS = [
 ]
 
 @st.cache_resource
-def load_face_detector():
-    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    detector = cv2.CascadeClassifier(cascade_path)
-    if detector.empty():
-        raise RuntimeError("Could not load the Haar cascade face detector.")
-    return detector
 
 def to_bgr(rgb_image):
     return cv2.cvtColor(rgb_image, cv2.COLOR_RGB2BGR)
@@ -92,17 +87,6 @@ def make_cartoon(bgr_image):
     colour_edges = cv2.cvtColor(edges, cv2.COLOR_GRAY2RGB)
     return cv2.bitwise_and(rgb, colour_edges)
 
-def detect_faces(bgr_image, scale_factor=1.3, min_neighbors=5):
-    detector = load_face_detector()
-    output = bgr_image.copy()
-    gray = cv2.cvtColor(output, cv2.COLOR_BGR2GRAY)
-    faces = detector.detectMultiScale(
-        gray, scaleFactor=scale_factor, minNeighbors=min_neighbors,
-        minSize=(30, 30)
-    )
-    for (x, y, w, h) in faces:
-        cv2.rectangle(output, (x, y), (x + w, y + h), (255, 255, 0), 2)
-    return output, len(faces)
 
 def make_colormap_grid(bgr_image):
     # Resize once to keep the 4 x 4 demonstration readable.
@@ -138,7 +122,6 @@ with st.sidebar:
     selected_view = st.selectbox(
         "Image-processing experiment",
         [
-            "Face detection",
             "Pencil sketch",
             "Cartoon effect",
             "Colour-map laboratory",
@@ -199,27 +182,7 @@ bgr = to_bgr(uploaded_rgb)
 st.caption(f"Image dimensions: **{uploaded_rgb.shape[1]} × {uploaded_rgb.shape[0]} pixels**")
 
 # ----------------------------- Learning content and results -----------------------------
-if selected_view == "Face detection":
-    st.subheader("👤 Face detection: finding patterns, not identifying people")
-    st.write("The Haar Cascade scans the grayscale image at different scales for visual patterns that may match a face. It draws a rectangle around each detected region; it does not identify who the person is.")
-    c1, c2 = st.columns(2)
-    result, count = detect_faces(bgr)
-    with c1:
-        st.image(uploaded_rgb, caption="Original image", use_container_width=True)
-    with c2:
-        st.image(to_rgb(result), caption=f"Detected face regions: {count}", use_container_width=True)
-    st.markdown("**Try this:** Move farther from the camera, turn slightly sideways, or change the lighting. Does the detector still find the face?")
-    with st.expander("How does the detector work?"):
-        st.markdown("""
-        1. Convert the colour image to grayscale.
-        2. Scan many overlapping rectangular regions at several sizes.
-        3. Compare patterns of light and dark areas with patterns learned during training.
-        4. Return regions that pass the detector's thresholds.
-
-        A detection is a prediction, not proof. False positives and missed faces are possible.
-        """)
-
-elif selected_view == "Pencil sketch":
+if selected_view == "Pencil sketch":
     st.subheader("✏️ Pencil sketch: separating tones")
     st.write("The effect uses grayscale, inversion, Gaussian blur and division to create a pencil-like result.")
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
@@ -265,13 +228,11 @@ elif selected_view == "Colour-map laboratory":
     st.markdown("**Challenge:** Find a region that is hard to distinguish in grayscale. Which colour map makes its boundaries easiest to see?")
 
 elif selected_view == "Compare all transformations":
-    st.subheader("🧪 One image, five different computer-vision operations")
-    face_img, face_count = detect_faces(bgr)
+    st.subheader("🧪 One image, four different computer-vision operations")
     results = [
         ("Original", uploaded_rgb),
         ("Pencil sketch", make_sketch(bgr)),
         ("Cartoon", make_cartoon(bgr)),
-        ("Face detection", to_rgb(face_img)),
         ("Colour maps", to_rgb(make_colormap_grid(bgr))),
     ]
     for start in range(0, len(results), 2):
@@ -279,7 +240,6 @@ elif selected_view == "Compare all transformations":
         for col, (name, result_img) in zip(cols, results[start:start+2]):
             with col:
                 st.image(result_img, caption=name, use_container_width=True, clamp=True)
-    st.caption(f"Face detector returned {face_count} candidate face region(s).")
 
 else:
     st.subheader("🔬 Pixel laboratory: an image is a matrix of numbers")
@@ -307,9 +267,7 @@ else:
 # ----------------------------- Download -----------------------------
 st.markdown("---")
 st.subheader("📥 Take the result away")
-if selected_view == "Face detection":
-    downloadable = to_rgb(detect_faces(bgr)[0])
-elif selected_view == "Pencil sketch":
+if selected_view == "Pencil sketch":
     downloadable = make_sketch(bgr)
 elif selected_view == "Cartoon effect":
     downloadable = make_cartoon(bgr)
